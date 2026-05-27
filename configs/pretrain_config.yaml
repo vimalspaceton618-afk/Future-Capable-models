@@ -1,0 +1,67 @@
+# ------------------------------------------------------------
+# Pre-training Configuration for Cloude-100B
+# ------------------------------------------------------------
+
+# Data
+data:
+  raw_dir: "/mnt/data/raw/commoncrawl"
+  processed_dir: "/mnt/data/processed"
+  tokenizer_path: "/mnt/models/tokenizer"
+  sequence_length: 4096                # longer context for 100B models
+  max_samples: null
+  num_proc: 64
+
+# Model architecture (≈100B parameters)
+model:
+  vocab_size: 50304
+  hidden_size: 12288                    # 12k hidden
+  num_hidden_layers: 84                 # 84 layers
+  num_attention_heads: 96               # 96 heads (h/n = 128)
+  intermediate_size: 32768              # ≈ 2.66× hidden (LLaMA style)
+  max_position_embeddings: 4096
+  type_vocab_size: 1
+  initializer_range: 0.02
+  layer_norm_eps: 1e-5
+  use_cache: false
+  tie_word_embeddings: false
+  rope_scaling: null
+  # For FlashAttention (recommended)
+  use_flash_attention: true
+
+# Training hyperparameters (tuned for 100B models)
+training:
+  output_dir: "/mnt/models/pretrain-100B"
+  per_device_train_batch_size: 1        # will be combined with gradient acc
+  gradient_accumulation_steps: 256      # Global batch ≈ 8 GPUs × 1 × 256 = 2048 samples
+  global_batch_size: 2048              # ~4M tokens per step (2048 × 4096 seq)
+  learning_rate: 1.5e-4                 # lower lr for large models
+  weight_decay: 0.1
+  warmup_steps: 2000
+  max_steps: 500000                     # more steps for a 100B model
+  lr_scheduler_type: "cosine"
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_epsilon: 1.0e-8
+  max_grad_norm: 1.0
+  seed: 42
+
+# Distributed training (same DeepSpeed ZeRO-3)
+distributed:
+  backend: "nccl"
+  find_unused_parameters: false
+  deepspeed_config: "ds_config_zero3.json"
+  master_addr: "localhost"
+  master_port: "12355"
+  world_size: 8                         # adjust to your GPU count
+  gradient_checkpointing: true
+  fp16: true
+  bf16: false
+
+# Logging (unchanged)
+logging:
+  logging_dir: "/mnt/logs/pretrain-100B"
+  report_to: "wandb"
+  log_interval: 50
+  save_interval: 5000
+  eval_interval: 5000
+  save_total_limit: 5
